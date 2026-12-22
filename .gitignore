@@ -83,3 +83,11 @@ Thumbs.db
 # drops the PNG and the README link points at nothing.
 # ---------------------------------------------------------------------------
 !track_n/*.png
+
+# ---------------------------------------------------------------------------
+# The fitted models the site's endpoint serves. *.joblib is not ignored by the
+# rules above, but the negation is explicit so a future *.joblib rule cannot
+# silently drop the two artifacts the picker depends on.
+# ---------------------------------------------------------------------------
+!road-damage-models/
+!road-damage-models/**
