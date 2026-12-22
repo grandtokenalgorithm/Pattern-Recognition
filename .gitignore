@@ -76,3 +76,10 @@ Thumbs.db
 # ---------------------------------------------------------------------------
 !Web/
 !Web/**
+
+# ---------------------------------------------------------------------------
+# Track N ships its confusion-matrix figure: it is the evidence for the error
+# analysis in the README, not a derived artifact. Without this line "git add ."
+# drops the PNG and the README link points at nothing.
+# ---------------------------------------------------------------------------
+!track_n/*.png

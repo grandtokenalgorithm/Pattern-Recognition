@@ -83,6 +83,21 @@ RDD2022 zip (13.2 GB, Figshare)
 ├── GIT_PUSH_PLAN.md      the commit-by-commit commands for pushing this repository
 ```
 
+### Extension tracks
+
+Four tracks go beyond the brief, one directory each:
+
+- **Track B, `track_b/`:** a fine-tuned CNN, 0.8360 on the frozen test split against the classical
+  0.8228, McNemar p = 0.1515.
+- **Track C, `track_c/`:** a YOLOv8n detector that finds the damage in the full frame instead of
+  classifying an already-cropped patch.
+- **Track D, `track_d/`:** IRD-Dataset (Iraq, dashcam) as extra training data. Documented negative
+  result: -0.0031 CV accuracy and -0.0022 macro-F1, and the two classes it barely contains get worse,
+  so it is dropped.
+- **Track N, `track_n/`:** RDD2022 Norway added to the training pool. Documented negative result:
+  adding Norway does not help, -1.26 test accuracy points and -1.15 macro-F1, with all bootstrap
+  intervals crossing zero.
+
 ## How to run
 
 Run the notebooks in order; each one loads what the previous produced.
@@ -162,6 +177,35 @@ above is +4.37 accuracy points and +4.03 macro-F1 over it.
 | D10 | 0.629 | 0.706 | 0.732 | 0.746 | 0.836 | 0.880 |
 | D20 | 0.654 | 0.657 | 0.682 | 0.698 | 0.769 | 0.790 |
 | D40 | 0.556 | 0.541 | 0.426 | 0.634 | 0.673 | 0.727 |
+
+### Error analysis: potholes read as longitudinal cracks
+
+The per-class table above is the phase-1 model zoo. Measured on the same frozen test split with the
+Track N baseline (the phase-1 pipeline with the HistGradientBoosting base learner, 0.7974 accuracy /
+0.8063 macro-F1), the per-class F1 and the movement that matters are:
+
+| measure | baseline | with RDD2022 Norway added (Track N) |
+|---|---|---|
+| D00 F1 | 0.7819 | 0.7693 |
+| D10 F1 | 0.8802 | 0.8776 |
+| D20 F1 | 0.8139 | 0.8000 |
+| D40 F1 | 0.7494 | 0.7322 |
+| D40 recall | 0.735 | 0.669 |
+| share of true D40 predicted D00 | 0.13 | 0.21 |
+| D00 recall | 0.77 | 0.82 |
+| D40 precision | 0.764 | 0.809 |
+
+Pothole (D40) is the weakest class, and its errors do not spread across the other three: 13% of true
+potholes are predicted as longitudinal crack (D00). Adding Norway pushes that to 21%, D40 recall falls
+0.735 -> 0.669 and D00 recall rises 0.77 -> 0.82. D40 precision goes up at the same time
+(0.764 -> 0.809): the decision boundary moved toward D00, so the potholes still called potholes are
+more often real ones and the rest are read as cracks. Norway brought 1,915 D00 patches against 105 D40
+and 124 D20, which is the plausible cause.
+
+That is a named mechanism, not a general "performance dropped". The row-normalised confusion matrices
+are in `track_n/track_n_confusion_0.png`, baseline on the left and Norway on the right. The per-class
+shift describes that one run: the accuracy change itself (-1.26 points) is not significant, and every
+bootstrap interval crosses zero (`track_n/track_n_writeup.md`).
 
 ### Class-imbalance study (validation)
 
