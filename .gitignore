@@ -66,3 +66,13 @@ Thumbs.db
 *.h5
 *.safetensors
 *.joblib.part-*
+
+# ---------------------------------------------------------------------------
+# The published site lives in Web/ and is a deliverable, not a derived artifact.
+# The rules above exclude these file types by default (weights, sample images),
+# so they are re-included here explicitly. Without these two lines "git add ."
+# would silently skip the ONNX weights and the sample photos and the deployed
+# page would load with an empty demo.
+# ---------------------------------------------------------------------------
+!Web/
+!Web/**
