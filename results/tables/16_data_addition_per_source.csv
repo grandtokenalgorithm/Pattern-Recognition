@@ -1,0 +1,16 @@
+config,country,n,accuracy
+v2_hgb_120,Czech,973,0.8325
+v2_hgb_120,India,2197,0.7952
+v2_hgb_120,Japan,3391,0.7803
+v2_hgb_plus_D20D40,Czech,973,0.8284
+v2_hgb_plus_D20D40,India,2197,0.7697
+v2_hgb_plus_D20D40,Japan,3391,0.7641
+v2_hgb_plus_D20D40_w0.3,Czech,973,0.8345
+v2_hgb_plus_D20D40_w0.3,India,2197,0.777
+v2_hgb_plus_D20D40_w0.3,Japan,3391,0.765
+v2_hgb_plus_D20D40_w0.5,Czech,973,0.8335
+v2_hgb_plus_D20D40_w0.5,India,2197,0.782
+v2_hgb_plus_D20D40_w0.5,Japan,3391,0.7641
+v2_hgb_plus_D20D40_w0.7,Czech,973,0.8273
+v2_hgb_plus_D20D40_w0.7,India,2197,0.7815
+v2_hgb_plus_D20D40_w0.7,Japan,3391,0.7653

@@ -1,0 +1,8 @@
+{
+  "best_model":"SVM (RBF, tuned)",
+  "test_accuracy":0.7791,
+  "test_f1_macro":0.7905,
+  "test_f1_weighted":0.7786,
+  "n_test_patches":1969,
+  "n_test_images":1102
+}

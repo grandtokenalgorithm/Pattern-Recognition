@@ -1,0 +1,7 @@
+config,cv_accuracy,cv_f1_macro,overrides,pair_accuracy
+spec_only,0.7435,0.759,4032,0.7233
+v2+spec,0.7909,0.795,4032,0.7944
+v2+spec_conf0.15,0.7939,0.7973,3728,0.799
+v2+spec_conf0.3,0.7939,0.7973,3375,0.799
+v2+spec_conf0.4,0.7936,0.7971,2992,0.7985
+flat_v2_hgb,0.793,0.7967,0,0.7976

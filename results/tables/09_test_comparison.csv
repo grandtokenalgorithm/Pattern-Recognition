@@ -1,0 +1,7 @@
+model,accuracy,precision_macro,recall_macro,f1_macro,precision_weighted,recall_weighted,f1_weighted
+"SVM (RBF, tuned)",0.7791,0.789,0.7926,0.7905,0.7785,0.7791,0.7786
+Random Forest,0.741,0.7593,0.7424,0.7498,0.7418,0.741,0.7403
+Logistic Regression,0.6851,0.6839,0.6981,0.6898,0.6845,0.6851,0.6842
+Gaussian Naive Bayes,0.646,0.6353,0.6782,0.6446,0.6576,0.646,0.6431
+KNN (from scratch),0.6592,0.6737,0.6755,0.6361,0.6829,0.6592,0.6399
+Decision Tree,0.6176,0.6165,0.6108,0.6134,0.6178,0.6176,0.6175

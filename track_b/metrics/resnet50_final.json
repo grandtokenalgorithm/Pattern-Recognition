@@ -1,0 +1,1 @@
+{"run": "resnet50_final", "best_f1": 0.8286761449897388, "finished": true, "loss": "focal", "margin_crop": "D00"}

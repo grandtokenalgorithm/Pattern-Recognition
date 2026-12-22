@@ -1,0 +1,3 @@
+metric,value
+metric,"['accuracy', 'macro_f1', 'nodamage_precision', 'nodamage_recall', 'nodamage_f1', 'damage_precision', 'damage_recall', 'damage_f1']"
+value,"[0.9166749428940312, 0.9049078525728965, np.float64(0.9420337860218615), np.float64(0.8107183580387686), np.float64(0.8714570246667688), np.float64(0.9058156028368795), np.float64(0.9733272367017223), np.float64(0.9383586804790243)]"

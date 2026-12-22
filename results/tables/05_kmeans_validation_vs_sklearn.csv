@@ -1,0 +1,2 @@
+inertia_sklearn,inertia_scratch_from_sklearn_init,relative_difference,inertia_scratch_free_run,relative_difference_free_run,ari_scratch_vs_sklearn
+9974202.0,9974186.407223,2e-06,9974186.137997,2e-06,0.993771

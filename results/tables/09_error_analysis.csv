@@ -1,0 +1,13 @@
+true,predicted_as,patches,share_of_true_class_%
+Alligator,Longitudinal,90,13.0
+Longitudinal,Alligator,84,13.2
+Pothole,Longitudinal,62,14.7
+Longitudinal,Pothole,51,8.0
+Pothole,Alligator,51,12.1
+Alligator,Pothole,43,6.2
+Alligator,Transverse,13,1.9
+Pothole,Transverse,11,2.6
+Transverse,Alligator,9,4.1
+Longitudinal,Transverse,8,1.3
+Transverse,Pothole,7,3.2
+Transverse,Longitudinal,6,2.7

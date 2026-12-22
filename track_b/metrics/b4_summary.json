@@ -1,0 +1,72 @@
+{
+  "evaluated_at": "2026-12-18T23:19:21",
+  "test_rows": 1969,
+  "test_images": 1102,
+  "trackA": {
+    "accuracy": 0.8228,
+    "macro_f1": 0.8308
+  },
+  "finalists": [
+    {
+      "timestamp": "2026-12-18T23:19:21",
+      "finalist": "trackB_cnn_b0_tta",
+      "test_accuracy": 0.8177,
+      "test_f1_macro": 0.8235,
+      "acc_ci": "[0.8007,0.8342]",
+      "f1_ci": "[0.8050,0.8411]",
+      "n_test": 1969,
+      "n_images": 1102,
+      "notes": "Track B (extension): EfficientNet-B0 224px margin0.20 focal, flip TTA"
+    },
+    {
+      "timestamp": "2026-12-18T23:19:21",
+      "finalist": "trackB_cnn_emb_svm",
+      "test_accuracy": 0.8324,
+      "test_f1_macro": 0.8399,
+      "acc_ci": "[0.8144,0.8498]",
+      "f1_ci": "[0.8211,0.8562]",
+      "n_test": 1969,
+      "n_images": 1102,
+      "notes": "Track B (extension): SVM RBF C=1 on B0 embeddings, C chosen on validation"
+    },
+    {
+      "timestamp": "2026-12-18T23:19:21",
+      "finalist": "trackB_b0_r50_ensemble",
+      "test_accuracy": 0.836,
+      "test_f1_macro": 0.8435,
+      "acc_ci": "[0.8188,0.8519]",
+      "f1_ci": "[0.8255,0.8603]",
+      "n_test": 1969,
+      "n_images": 1102,
+      "notes": "Track B (extension): 0.7*B0 + 0.3*ResNet50 soft vote, flip TTA, w chosen on validation"
+    }
+  ],
+  "mcnemar": [
+    {
+      "finalist": "trackB_cnn_b0_tta",
+      "compared_with": "trackA_ensemble",
+      "only_this_correct": 156,
+      "only_reference_correct": 166,
+      "p_value": 0.6161
+    },
+    {
+      "finalist": "trackB_cnn_emb_svm",
+      "compared_with": "trackA_ensemble",
+      "only_this_correct": 148,
+      "only_reference_correct": 129,
+      "p_value": 0.2794
+    },
+    {
+      "finalist": "trackB_b0_r50_ensemble",
+      "compared_with": "trackA_ensemble",
+      "only_this_correct": 165,
+      "only_reference_correct": 139,
+      "p_value": 0.1515
+    }
+  ],
+  "beats_trackA": true,
+  "deltas": {
+    "accuracy": 0.0132,
+    "macro_f1": 0.0127
+  }
+}

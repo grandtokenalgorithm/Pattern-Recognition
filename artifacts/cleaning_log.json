@@ -1,0 +1,11 @@
+{
+  "input_boxes": 15378,
+  "dropped_ignored_class": 3880,
+  "dropped_unknown_class": 0,
+  "dropped_degenerate": 0,
+  "dropped_tiny_box": 1444,
+  "dropped_off_image": 0,
+  "dropped_duplicate_annotation": 0,
+  "clean_boxes": 10054,
+  "dropped_total": 5324
+}

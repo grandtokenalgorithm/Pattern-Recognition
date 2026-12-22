@@ -1,0 +1,3 @@
+config,cv_accuracy,cv_f1_macro,recall_D00,recall_D10,recall_D20,recall_D40,acc_Czech,acc_India,acc_Japan
+trackD_base_current_data,0.8133,0.82,0.7967,0.8305,0.824,0.81,0.8571,0.817,0.7983
+trackD_plus_IRD,0.8102,0.8178,0.8293,0.8487,0.7879,0.8019,0.8613,0.8138,0.7933

@@ -1,0 +1,4 @@
+split,patches,images,patches_per_image
+test,1969,1102,1.79
+train,6561,3581,1.83
+val,1514,827,1.83

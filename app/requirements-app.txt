@@ -1,0 +1,10 @@
+# Everything the Streamlit app needs, on top of the project's own requirements.txt
+# (numpy, pandas, scikit-learn, scikit-image, opencv-python, joblib are already there).
+streamlit>=1.32
+opencv-python-headless>=4.8
+scikit-image>=0.21
+joblib>=1.3
+scikit-learn>=1.3
+pandas>=2.0
+numpy>=1.24
+Pillow>=10.0

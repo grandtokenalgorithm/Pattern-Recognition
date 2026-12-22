@@ -1,0 +1,4 @@
+model,binary_accuracy,binary_macro_f1
+hgb200,0.7748,0.7723
+svm_rbf_C10,0.7716,0.769
+logreg,0.7658,0.763

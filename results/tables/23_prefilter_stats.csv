@@ -1,0 +1,13 @@
+stat,rule,background_rejected,damage_kept
+gray_std,< 27.2119,0.0501,0.174
+gray_std,< 31.8480,0.1003,0.108
+gray_std,< 38.8901,0.2001,0.056
+gray_std,< 44.4129,0.2999,0.04
+edge_mean,< 27.6896,0.0501,0.66
+edge_mean,< 38.9763,0.1003,0.532
+edge_mean,< 51.0319,0.2001,0.45
+edge_mean,< 65.8930,0.2999,0.37
+dark_ratio,> 0.0799,0.0473,0.96
+dark_ratio,> 0.0797,0.0989,0.946
+dark_ratio,> 0.0794,0.1963,0.91
+dark_ratio,> 0.0791,0.2985,0.868

@@ -1,0 +1,944 @@
+ROAD DAMAGE CLASSIFICATION AND CAPTURE RIG
+Complete project report
+
+Prepared: 19 December 2026
+Revised: 19 December 2026 (parts arrival date and university name corrected; folder tidy-up recorded)
+Project folder (Google Drive): MyDrive / RoadDamage_PR
+Dataset: RDD2022 (Czech Republic, India, Japan subsets), four damage classes
+Owner: Hassan Mostafa, Minia National University course work
+
+This report describes the whole project as it stands in the Drive folder on 19 December 2026.
+Every number below was read out of a file in that folder: the phase-2 report, the CSV tables,
+the JSON metric files, the model manifests and the notebooks. Where something is not recorded,
+this report says so instead of guessing. The files read for it are listed in section 13.
+
+---------------------------------------------------------------------------------------------------
+1. WHAT THE PROJECT IS
+
+1.1 Two course deliverables
+
+The work exists to satisfy two separate course briefs, which were sent as two files,
+Pattern_Recognition_Project.txt and Embedded_Systems_Project.txt:
+
+  - Software side, Pattern Recognition course. A classical (handcrafted-feature) pipeline that
+    classifies a road-surface patch into one of four damage types. The brief requires KNN and
+    K-Means implemented from scratch, an SVM with a grid search, at least Random Forest and
+    Logistic Regression, class-imbalance handling, full evaluation with confusion matrices, and a
+    dashboard. It also forbids a pretrained deep model as the solution, which is why the shipped
+    classifier is classical and the CNN work is labelled an extension.
+  - Hardware side, Embedded Systems course. A capture rig: an ESP32-CAM that photographs the road,
+    pairs each frame with GPS coordinates, and streams frames to a laptop over USB. The laptop runs
+    the model and shows the results.
+
+The software deliverable is finished and frozen (Tracks A, B, C below). The hardware deliverable is
+designed, the parts are in hand, and the firmware has been simulated, but no photograph has been
+captured and verified from the real board yet; section 12 lists exactly what is missing.
+
+1.2 The four classes
+
+  D00  longitudinal crack   a crack running along the direction of travel
+  D10  transverse crack     a crack crossing the road
+  D20  alligator crack      interconnected cracking, "crocodile skin"
+  D40  pothole              a hole with sharp edges
+
+RDD2022 also annotates D01, D11, D43, D44 and D50 (construction joints, blurred white lines,
+manholes). They are out of scope and were dropped, with counts logged.
+
+1.3 Dataset and the frozen split
+
+  - RDD2022, the multi-national Road Damage Dataset released through CRDDC 2022. Official copy:
+    Figshare, DOI 10.6084/m9.figshare.21431547, one 13.26 GB archive. The dataset is not
+    redistributed with the project.
+  - Subset used: Czech Republic + India + Japan, capped at 4,000 source images per country with a
+    seeded sample (Czech has 2,829 in total). That is 10,829 images and 15,378 annotated boxes.
+  - Cleaning: 3,880 boxes dropped as out-of-scope classes and 1,444 as tiny boxes (MIN_BOX_SIDE =
+    24 px), leaving 10,044 patches (65.38% of the input boxes).
+  - Crops: each box is cropped with no extra context margin (margin 0) in the final configuration,
+    resized to 128 px and 64 px. Phase 1 used a 25% margin; section 4.1 explains why that changed.
+  - Split, grouped by source_image_id so no road scene appears in two splits, zero overlap asserted
+    in code:
+
+      split    patches   source images   patches/image
+      train      6,561            3,581            1.83
+      val        1,514              827            1.83
+      test       1,969            1,102            1.79
+
+    Total: 10,044 patches from 5,510 distinct source images.
+
+  - Class counts per split:
+
+      class   train   val   test
+      D00     1,992   476    637
+      D10       714   159    219
+      D20     2,381   504    690
+      D40     1,474   375    423
+      total   6,561 1,514  1,969
+
+  - The test split is frozen. It was opened once, at the end, for six named finalists only, and
+    each was evaluated exactly once (section 10).
+
+1.4 The hardware rig as designed
+
+  - Main board: ESP32-CAM (OV2640 camera) with the ESP32-CAM-MB programming board. An ESP32-S3 was
+    kept as a spare, not used, because it would need a separate camera module.
+  - Sensors: HC-SR04 ultrasonic, TOF10120 laser range sensor, NEO-6M GPS, a small buzzer.
+  - Power and data: one micro-USB cable from the laptop. Wi-Fi is switched off to stay under the
+    USB 2.0 0.5 A budget; a powered hub is the fallback. A car charger was dropped from the design.
+  - No microSD card: the SD slot uses the same six GPIOs as the sensors, and images go straight to
+    the laptop, which is where the model runs.
+  - Pin map: NEO-6M RX to GPIO13; HC-SR04 TRIG 12 and ECHO 14 through a 1k/2k divider; TOF10120 I2C
+    SDA 2, SCL 15; 5 V buzzer through a 2N2222 and a 1k base resistor on GPIO4; 1000 uF capacitor on
+    the 5 V rail; serial at 921600 baud; one VGA frame every 2.5 m of travel.
+  - Two known hardware caveats, both open: the ESP32-CAM-MB sockets swallow the pin row, so stacking
+    headers or an interposer are needed; and GPIO4 is also the flash LED, so driving the buzzer makes
+    the LED flash into the windscreen. Either the LED is removed or the buzzer is dropped, and that
+    choice has not been made.
+  - The brief asks not to fake pothole depth. A moving ultrasonic or laser reading gives no usable
+    depth, so the plan is a stationary measurement protocol instead. No depth result exists yet.
+  - Parts status: all the listed parts are in hand; they arrived on 15 December 2026. The exact GPS
+    board and antenna combination has not been confirmed yet.
+  - Estimated parts cost after dropping the charger, before purchase: 1,520 to 1,700 EGP.
+
+---------------------------------------------------------------------------------------------------
+2. THE DRIVE FOLDER STRUCTURE
+
+2.1 How the folder is organised
+
+  - app/ holds the Streamlit inspector: streamlit_app.py, detect.py, detector_backend.py,
+    requirements-app.txt and the app's own README. streamlit_app.py contains the first-start
+    download with SHA256 verification for the two models that are too big for git.
+  - models/ holds models/manifest.json and the five small Track A models (hgb, rf, knn, lr, gate).
+    The two models over 50 MB, ensemble.joblib and svm.joblib, are deliberately not here: the app
+    fetches them on first start (MODEL_HOSTING.md). The complete handover copy, including those two
+    as three-part files, is models_all/.
+  - _archive/ holds superseded versions of files that used to exist more than once. On 19 December
+    2026 every duplicate was copied into _archive/ under its original name plus the timestamp of
+    that version, byte size checked, and only then removed from its original place. Seventeen files
+    were archived: five older snapshots of improvement_log.csv (26, 20, 14, 12 and 8 rows against
+    the canonical 29), one older REPORT_phase2.md (the one without section 8.1), one older
+    results/tables/manifest.json (the one without the gate entry), the README that named the wrong
+    GitHub account, three older app READMEs, three older streamlit_app.py, two older detect.py and
+    the older copy of notebook 00. Nothing was deleted and no content was lost.
+  - One duplicate remains on purpose: yolov8n.pt at the root is the same bytes as
+    track_c/runs/rdd_yolov8n/weights/best.pt (identical sha256), kept because Ultralytics expects the
+    checkpoint name it was given.
+
+2.2 Tree
+
+RoadDamage_PR/
+|
+|-- README.md                      project overview: classes, dataset subset, pipeline diagram,
+|                                  repo structure, how to run the notebooks, the phase-1 result
+|                                  tables, limitations, publish steps. One copy, dated 19 December:
+|                                  the "EDIT ME" note is gone, GitHub and Colab links point at
+|                                  grandtokenalgorithm/Pattern-Recognition, and a dated status note
+|                                  points to the phase-2 numbers without changing any phase-1 table.
+|-- MODEL_HOSTING.md               how to publish the two over-50 MB models (Hugging Face Hub or
+|                                  GitHub Releases) and how the app fetches and verifies them.
+|-- GIT_PUSH_PLAN.md               the commit-by-commit git commands for publishing the repo.
+|-- REQUIREMENTS_CHECKLIST.md      every requirement of the brief mapped to the notebook and the
+|                                  evidence file that satisfies it (77 table rows across sections
+|                                  A hard academic requirements, B Colab rules, C dataset, D
+|                                  modelling, E deliverables, F GitHub).
+|-- DATASET_LICENSE.md             what is downloaded, from where, and why nothing is redistributed.
+|-- LICENSE                        MIT for the code and notebooks.
+|-- .gitignore                     excludes data/, artifacts/models/, the large feature cache.
+|-- requirements.txt               numpy, pandas, scikit-learn, scikit-image, opencv-python,
+|                                  matplotlib, seaborn, joblib.
+|-- yolov8n.pt                     Ultralytics YOLOv8n checkpoint (6.5 MB); the same bytes as
+|                                  track_c/runs/rdd_yolov8n/weights/best.pt.
+|
+|-- app/                           the Streamlit inspector:
+|     streamlit_app.py              the app, including first-start model download + SHA256 check.
+|     detect.py                     sliding window, gate, classifier, per-class NMS, drawing.
+|     detector_backend.py           YOLO backend and the classifier-on-boxes path.
+|     requirements-app.txt          app-only dependencies (streamlit, opencv-headless, ...).
+|     README.md                     how to install, run, the measured false-positive comparison,
+|                                  the two detector backends and the smoke test.
+|
+|-- models/                        what the app loads at run time:
+|     manifest.json                 the model list the sidebar is built from (7 entries).
+|     hgb.joblib, rf.joblib, knn.joblib, lr.joblib, gate.joblib
+|     (ensemble.joblib and svm.joblib are fetched on first start, see MODEL_HOSTING.md)
+|
+|-- artifacts/                     intermediate data produced by the notebooks (not committed):
+|     annotations_raw.csv          15,378 parsed VOC boxes.
+|     cleaning_log.json            how many boxes were dropped and why.
+|     images_index.csv             every source image with country and split.
+|     metadata.csv                 every clean patch: crop path, source_image_id, class, box,
+|                                  country, width, height.
+|     split_assignments.csv        the grouped split per source image.
+|     environment.json             Python 3.10.12 and library versions used for the runs.
+|     final_summary.json           phase-1 best model and its test numbers.
+|     models/logistic_regression.joblib   one small baseline model.
+|
+|-- src/                           the reusable code the notebooks import (11 modules):
+|     config.py                    every path, seed (42) and hyper-parameter in one place.
+|     download.py                  resumable HTTP range-request download of RDD2022 from Figshare.
+|     data_utils.py                VOC parsing, cleaning, crop making.
+|     split.py                     grouped, stratified, leakage-free split.
+|     features.py                  the phase-1 1,839-dim descriptor.
+|     features_v2.py               the phase-2 1,910-dim descriptor (used by the final models).
+|     models.py                    KNNScratch, KMeansScratch, the SVM search, the model zoo.
+|     experiment.py                experiment runner that appends to the improvement log.
+|     evaluate.py                  metrics tables and confusion matrices.
+|     viz.py                       figures.
+|     inference.py                 RoadDamagePredictor wrapper.
+|     __pycache__/                 compiled bytecode.
+|
+|-- notebooks/                     18 unique notebooks, executed with outputs saved:
+|     00_setup_and_data_download, 01_eda_and_cleaning, 02_crop_and_split,
+|     03_preprocessing_and_feature_extraction, 04_class_imbalance, 05_kmeans_clustering,
+|     06_knn, 07_svm, 08_additional_classifiers, 09_evaluation_and_comparison,
+|     10_inference_demo, 11_severity_estimation, 12_publish_to_github, 13_error_analysis,
+|     16_phase2_improvements, 17_track_b_cnn_colab, 18_track_c_yolo_colab,
+|     19_track_b_test_eval_colab.
+|     (There is no notebook 14 or 15; the numbering has a gap, and the README now says which
+|     notebook covers those steps.)
+|     Notebooks 12, 17, 18 and 19 ship unexecuted on purpose: 12 needs a GitHub token, the others
+|     need a GPU. Every other notebook carries its saved outputs.
+|
+|-- results/
+|     tables/   50 files: every number in the project as CSV or JSON, plus three narrative write-ups
+|               (16_data_addition_negative_result.md, 17_specialist_d00_vs_d20.md,
+|               18_alternative_sources_report.md) and the phase-2 report. Contains the improvement
+|               log, the frozen-test log, the confusion matrices and the gate tables. The model
+|               manifest moved to models/manifest.json; its older copy is in _archive/.
+|     figures/  40 PNGs: class distributions, sample patches, preprocessing stages, PCA variance,
+|               feature ablation, K-Means selection and embedding, KNN sweep, SVM grid, per-model
+|               confusion matrices, model comparison, error examples, severity examples and
+|               severity distribution, the specialist two-stage figure, and 20_test_errors.png.
+|
+|-- track_b/     the CNN extension's working folder:
+|     metrics/      26 files: b1_summary.json, b4_summary.json, b4_finalists.csv,
+|                   b4_mcnemar_vs_trackA.csv, per-class and confusion tables for the three test
+|                   finalists, the margin/loss/k/SVM/C sweeps, and per-run best-F1 JSONs.
+|     checkpoints/  the training checkpoints (7 files).
+|     embeddings/   the B0 embedding matrices used for the SVM-on-embeddings finalist (3 files).
+|     crops/        sample crops at margin 0.20, 0.25 and 0.30, 100 per class per margin.
+|
+|-- track_c/     the detector's working folder:
+|     dataset/      data.yaml plus train.txt / val.txt / test.txt image lists built from the same
+|                   grouped split.
+|     runs/         rdd_yolov8n/ (Ultralytics run: results.csv, results.svg, curves, confusion
+|                   matrices, label/prediction batches, args.yaml, weights/best.pt and last.pt) and
+|                   val_final/ (the final validation pass: curves, confusion matrices, batches).
+|     metrics/      c1_validation.json: overall and per-class mAP.
+|     predictions/  val_sample/ annotated example outputs.
+|
+|-- track_d/     the rejected external-data experiment (IRD, Iraq):
+|     README.md              what IRD is, how it was mapped and grouped, the CV table, why it lost.
+|     cv_table_trackD.csv    the two-row comparison (current data vs current + IRD).
+|     metadata_trackD.csv    1,605 converted patches with source, sequence, GPS and box.
+|     convert_ird.py, features_trackd.py, cv_trackd.py   the code, in order.
+|     track_d_crops.zip      the converted crops.
+|     features_v2_m00_s128_trackD.npz, features_v2_m00_s64_trackD.npz   the feature blocks.
+|
+|-- models_all/  a handover copy of every model the project produced (nothing re-trained, the
+|                repo's own models/ folder is untouched):
+|     README.md, manifest.json, sha256.txt
+|     ensemble.joblib.part-00/01/02     the final Track A model, split into three parts
+|     svm.joblib.part-00/01/02          the SVM finalist, split into three parts
+|     hgb.joblib, rf.joblib, knn.joblib, lr.joblib, gate.joblib
+|     b0_final_m20_focal.pt             Track B EfficientNet-B0
+|     resnet50_final.pt                 Track B ResNet50
+|     yolo.pt                           Track C detector
+|
+|-- _archive/    superseded versions, original name plus the version's timestamp (17 files, see
+|                2.1). Nothing here is loaded by anything; it exists so no earlier version was lost.
+
+---------------------------------------------------------------------------------------------------
+3. TRACK A, THE CLASSICAL DELIVERABLE, IN DETAIL
+
+Track A is the deliverable the Pattern Recognition brief asks for. It is finished, frozen and
+shipped.
+
+3.1 The pipeline
+
+  RDD2022 archive (13.26 GB, Figshare)
+    -> HTTP range-request extraction of only the Czech, India and Japan archives   src/download.py
+    -> Pascal-VOC parsing, cleaning, out-of-scope classes dropped                  src/data_utils.py
+    -> crops at context margin 0                                                  src/data_utils.py
+    -> grouped split by source_image_id, zero overlap asserted                     src/split.py
+    -> descriptor stack computed twice, at 128 px and 64 px, concatenated          src/features_v2.py
+    -> HistGradientBoosting + SVM soft vote with tuned per-class priors            src/models.py
+    -> metrics, confusion matrices, error analysis                                 src/evaluate.py
+
+The descriptor stack is HOG, multi-scale LBP, Gabor, full GLCM, gradient histogram, line statistics,
+Hu moments, multi-threshold edges, colour statistics and plain statistics. It is computed twice on the
+same crop, at 128 px (1,910 dimensions) and at 64 px (470 dimensions), and the two are concatenated
+to 2,380. The same code path is imported by the app, so training and inference cannot drift.
+
+The final model:
+  - HistGradientBoostingClassifier, 120 iterations, learning rate 0.12, 31 leaves.
+  - SVC(kernel='rbf', C=10, probability=True) on standardised features.
+  - Soft vote with weights 0.7 (HGB) and 0.3 (SVM).
+  - Per-class score multipliers [1.05, 1.20, 1.00, 1.00], tuned for macro-F1.
+  - Optional flip TTA at inference (average the patch and its mirror), worth about +0.002 CV.
+  - Saved as a complete sklearn Pipeline in models/ensemble.joblib, 53.52 MB, joblib compress=3.
+
+3.2 Phase 1: the baseline the brief asks for
+
+Phase 1 used the 1,839-dim descriptor, a 25% crop margin, and the model zoo. Its held-out test
+numbers (1,969 patches, 1,102 unseen scenes) are the archived baseline_v1:
+
+  model                     accuracy   precision_macro   recall_macro   f1_macro   f1_weighted
+  SVM (RBF, tuned)            0.7791            0.7890         0.7926     0.7905        0.7786
+  Random Forest               0.7410            0.7593         0.7424     0.7498        0.7403
+  Logistic Regression         0.6851            0.6839         0.6981     0.6898        0.6842
+  Gaussian Naive Bayes        0.6460            0.6353         0.6782     0.6446        0.6431
+  KNN (from scratch)          0.6592            0.6737         0.6755     0.6361        0.6399
+  Decision Tree               0.6176            0.6165         0.6108     0.6134        0.6175
+
+Supporting studies from phase 1, all on validation:
+
+  - Class imbalance: doing nothing was best (accuracy 0.7140, macro-F1 0.7259); random oversampling
+    0.7127/0.7245, class_weight=balanced 0.7114/0.7233, SMOTE 0.7100/0.7216. All four are within
+    noise of each other, and the honest reading is that resampling did not help.
+  - Feature ablation with logistic regression: all features 0.7140/0.7259; HOG+texture 0.6948/0.7039;
+    LBP+GLCM only 0.6863/0.6853; LBP only 0.6744/0.6772; HOG only 0.6169/0.6283; colour only
+    0.4531/0.3562.
+  - PCA before logistic regression: 10 comps 0.6757, 20 0.7325, 50 0.7576, 100 0.7655 (best),
+    200 0.7629, 400 0.7609.
+  - SVM grid search (grouped 3-fold CV): RBF with C=10, gamma=scale was best at 0.7668 mean score;
+    RBF C=1 0.7639; RBF C=10 gamma=0.001 0.7609; linear kernels about 0.6974 at every C.
+  - KNN from scratch: identical predictions to scikit-learn at every k from 1 to 21 (agreement
+    1.000), best validation accuracy 0.6645 at k=9; uniform and distance weighting identical at
+    k=9. This is the implementation check the brief asks for.
+  - K-Means from scratch: inertia matches scikit-learn to a relative difference of 2e-06 from the
+    same initialisation and ARI 0.9938 between the two labellings; k=2..10 swept with inertia,
+    silhouette, ARI, NMI and purity recorded. Silhouette peaks at k=2 (0.0918) in the phase-1
+    1,839-dim space and at k=4 (0.2029) in the phase-2 reduced space, which is the K the project
+    reports and justifies (section 3.4).
+
+3.3 Phase 2: the complete improvement log
+
+All CV numbers are grouped 3-fold cross-validation on the training split only, with the same folds
+for every configuration. This is the complete log as recorded in results/tables/improvement_log.csv
+(29 rows, with the timestamp of each run in the file).
+
+  #   configuration                                            CV acc   CV F1   verdict
+  1   v1 features (1,839 dims) + SVM RBF                        0.7744  0.7816  phase-2 baseline
+  2   v1, patches <32 px or bad aspect dropped                  0.7574  0.7501  rejected (negative)
+  3   v2 features (1,910 dims) + SVM RBF                        0.7795  0.7854  kept (+0.5)
+  4   v2 + HGB 120                                              0.7930  0.7967  kept (+1.35)
+  5   v2 + ExtraTrees 400                                       0.7401  0.7458  rejected
+  6   v2 + LDA(3) + SVM                                         0.6848  0.6932  rejected
+  7   v2 + PCA(150) + SVM                                       0.7781  0.7837  rejected
+  8   + D20/D40 from 4 extra RDD2022 sources, unweighted        0.7755  0.7799  rejected (negative)
+  9   + same, sample weight 0.3                                 0.7793  0.7844  rejected
+ 10   + same, sample weight 0.5                                 0.7804  0.7856  rejected
+ 11   + same, sample weight 0.7                                 0.7799  0.7843  rejected
+ 12   D00-vs-D20 specialist, binary task                        0.8546  0.8534  kept as a feature
+ 13   two-stage override with the specialist, conf >= 0.15      0.7939  0.7973  rejected (negative)
+ 14   multi-scale 128+64 px, margin 0.25                        0.8061  0.8093  kept (+1.3)
+ 15   multi-scale + SVM RBF                                     0.7977  0.8022  kept as a member
+ 16   margin 0.00, 128 px only                                  0.8040  0.8110  kept (+1.1)
+ 17   margin 0.20                                               0.7987  0.8048  rejected
+ 18   margin 0.25 (phase-1 setting)                             0.7930  0.7967  reference
+ 19   margin 0.30                                               0.7938  0.7988  rejected
+ 20   margin 0 + 128/64 multi-scale, HGB                        0.8133  0.8200  kept (best single)
+ 21   same space, SVM RBF                                       0.8002  0.8067  kept as a member
+ 22   same space, RandomForest 300                              0.7673  0.7766  rejected
+ 23   same space, LogisticRegression                            0.7208  0.7276  rejected
+ 24   LR meta-stack (4 bases + specialist column)               0.8109  0.8180  rejected
+ 25   soft vote 0.7 HGB + 0.3 SVM + tuned priors                0.8160  0.8231  kept (final)
+ 26   hard-example reweighting x2.0 from OOF                    0.8086  0.8161  rejected (negative)
+ 27   flip-averaged TTA on the HGB                              0.8153  0.8219  kept as an option
+ 28   KNN from scratch, standardise + PCA-100                   0.7537  0.7593  reported, below leaders
+ 29   3-class, D20 removed (analysis only)                      0.8868  0.8862  not comparable
+
+Where the gain actually came from: two changes about resolution and framing, not model capacity.
+Tighter crops (margin 0 instead of 25%) were worth +1.1 accuracy, and adding a second coarser scale
+(64 px next to 128 px) another +1.3, and they compose: 0.7930 -> 0.8040 -> 0.8133. Ensembling added
++0.27, prior tuning +0.07, TTA +0.20.
+
+3.4 The from-scratch requirements, verified
+
+  - KNNScratch (plain NumPy: batched distances, argpartition for the k smallest, distance weighting,
+    deterministic tie-breaking), extended for this work with manhattan and cosine metrics. On the
+    best feature space (standardise, PCA-100), 18 configurations were run. Best: k=15, uniform,
+    euclidean, CV 0.7537 / 0.7593; cosine 0.7322/0.7332; manhattan 0.7171/0.7139; scikit-learn's
+    KNeighborsClassifier on the same space, k and metric 0.7485/0.7532. The small edge over
+    scikit-learn comes from its documented tie-breaking rule. A separate 24-configuration sweep
+    recorded in results/tables/19c_knn_from_scratch.csv tops out at 0.5632 accuracy (k=15, manhattan),
+    with every k/metric combination in the 0.48 to 0.57 range; that is the expected
+    curse-of-dimensionality result, and the reduction to PCA-100 is what makes KNN competitive at all.
+
+    Note on the two KNN numbers, because they look like a contradiction and are not one. 0.7537 is
+    the headline: standardise, PCA-100, k=15, euclidean, in the improvement log and in the model
+    manifest, and it is the configuration the shipped knn.joblib uses. The 19c sweep is the
+    exploration that led there (24 combinations of k, weighting and metric in the wider feature
+    space), and it is kept rather than dropped: it is the evidence for choosing PCA-100 and k=15,
+    not the record of a competing model. Nothing in the project reproduces those 24 rows, so
+    dropping them would delete the only record of the search.
+  - KMeansScratch. On the standardised PCA-100 space, K swept 4 to 12: silhouette peaks at K=4
+    (0.2029, Davies-Bouldin 1.71, inertia 67,515,486). Implementation check: at K=4 the project's
+    inertia is 7,685,626 against scikit-learn's 7,685,625 (ratio 1.000). The four classes are
+    therefore re-justified by the data rather than assumed.
+
+3.5 The frozen test result
+
+Three finalists were chosen on CV, then each was evaluated once on the 1,969-patch frozen test
+split (1,102 source images). Bootstrap confidence intervals are by source image.
+
+  model                                  test acc   test macro-F1   95% CI (acc)
+  soft vote HGB+SVM with tuned priors      0.8228          0.8308   0.8043 - 0.8401
+  SVM RBF C=10                             0.8207          0.8292   0.8027 - 0.8386
+  HGB + flip TTA                           0.8182          0.8252   0.7992 - 0.8355
+  archived baseline_v1 (phase 1)           0.7791          0.7905   not recorded
+
+  Macro-F1 intervals: ensemble 0.8126 - 0.8476; SVM 0.8114 - 0.8460; HGB 0.8074 - 0.8421.
+
+That is +4.37 accuracy points and +4.03 macro-F1 points over the archived baseline. The 85% target
+the project set itself was not reached; section 11 explains where the remaining error is.
+
+Per-class scores of the final model on test:
+
+  class   precision   recall   F1
+  D00        0.8253   0.8085   0.8168
+  D10        0.8945   0.8904   0.8924
+  D20        0.8201   0.8391   0.8295
+  D40        0.7862   0.7825   0.7844
+
+Confusion matrix on test (rows true, columns predicted):
+
+              D00    D10    D20    D40
+    D00       515      6     74     42
+    D10         6    195      6     12
+    D20        66      9    579     36
+    D40        37      8     47    331
+
+3.6 Saved models and the reload check
+
+  model                          size      CV acc / F1      inference      in git?
+  ensemble (final)            53.52 MB   0.8160 / 0.8231   ~10 ms/patch   no, external
+  svm                         52.11 MB   0.8002 / 0.8067   ~10 ms/patch   no, external
+  rf                           9.14 MB   0.7673 / 0.7766    0.61 ms       yes
+  knn (scratch, in a pipeline) 3.41 MB   0.7537 / 0.7593    0.11 ms       yes
+  hgb                          1.42 MB   0.8133 / 0.8200    0.19 ms       yes
+  lr                           0.13 MB   0.7208 / 0.7276    0.02 ms       yes
+  gate (separate task)         0.84 MB   0.9167 / 0.9049   not measured    yes
+
+Every model is a complete Pipeline with its scaler or PCA inside, so inference never re-implements
+preprocessing. A fresh-process reload check loaded all six from disk and predicted 20 patches: all
+six reproduced their in-memory predictions exactly. The two files over 50 MB are flagged
+hosted_externally and are not committed to git.
+
+---------------------------------------------------------------------------------------------------
+4. NEGATIVE RESULTS, WITH NUMBERS
+
+Every one of these was measured, logged, and kept in the record. They matter as much as the wins,
+because they are the evidence that the ceiling is the input representation rather than a missing
+model or a missing dataset.
+
+4.1 Wider context hurts
+Margin 0.20 / 0.25 / 0.30 score 0.7987 / 0.7930 / 0.7938 against 0.8040 at margin 0. At 128 px a
+wider crop shrinks the crack and the texture descriptors lose the detail that separates D00 from
+D20. The 25% margin the first phase shipped with was a measurable handicap.
+
+4.2 Extra data from four more RDD2022 countries hurts
+2,824 D20/D40 patches from Norway, the United States, China_MotorBike and China_Drone were appended
+to every fold's fitting set and scored on the original-source validation folds. Every weight setting
+was worse than the 0.7930 reference: unweighted 0.7755, weight 0.3 0.7793, weight 0.5 0.7804, weight
+0.7 0.7799. Per source, India fell from 0.7952 to 0.7697 and Japan from 0.7803 to 0.7641
+(unweighted); Czech was flat (0.8325 to 0.8284). The additions are mostly easy D00/D10 from a
+different camera and climate, and they cost the classes that matter: D00 F1 0.7801 -> 0.7553, D20
+0.8047 -> 0.7878. Full write-up in results/tables/16_data_addition_negative_result.md.
+
+4.3 The hierarchical classifier barely moved, and its specialist is better as a feature than a gate
+A 35-dim geometry feature set (skeleton junctions and branch lengths, gradient-orientation entropy,
+structure-tensor anisotropy, connected components, Hough line statistics, directional run lengths)
+plus the v2 features separates D00 from D20 at 0.8546 against 0.7976 for the flat model on the same
+4,373 rows. Used as a hard second stage it moved the four-class CV from 0.7930 to 0.7939, i.e.
++0.0009, because it only re-decides rows the flat model already called D00 or D20, where it is
+already about 86.5% correct. Geometry alone separates the pair at only 0.7748 binary accuracy with
+HGB (0.7716 with SVM, 0.7658 with logistic regression), against 0.8546 once the texture features are
+added, so the gain comes from combining the two. It was kept as a stacking feature and rejected as a
+gate.
+Write-up: results/tables/17_specialist_d00_vs_d20.md.
+
+4.4 Hard-example reweighting lost
+Weighting the 18.4% of rows the tuned soft vote gets wrong out-of-fold, at x2.0, gives 0.8086 /
+0.8161 against 0.8133 / 0.8200 for the unweighted HGB. Rejected.
+
+4.5 LR stacking lost
+A logistic-regression meta-learner over four base models plus the specialist column gives 0.8109 /
+0.8180, worse than HGB alone (0.8133 / 0.8200), because two of its members are weak (RF 0.7673, LR
+0.7208) and the meta-learner cannot unlearn them.
+
+4.6 The confidence floor does not work
+The four-class model has no "none of these" class, so on clean windows it still returns a label. Of
+the clean windows that pass the gate, 98.3% still produce a box at a 0.5 confidence floor, 84.0% at
+0.7 and 69.8% at 0.9 (results/tables/23_classifier_floor_curve.csv). Raising the floor throws away
+real damage at the same rate as false boxes: at 0.9 the damage box rate falls to 0.6591 while the
+background rate is still 0.6975.
+
+4.7 The contrast pre-filters were rejected
+Cheap cuts tested on 2,094 background and 1,200 damage validation windows:
+  - grey standard deviation below 27.2 rejects 5.0% of background but keeps only 17.4% of damage;
+    below 31.8 rejects 10.0% and keeps 10.8%.
+  - Sobel edge mean below 27.7 rejects 5.0% and keeps 66.0%; below 51.0 rejects 20.0% and keeps
+    45.0%.
+  - dark-pixel ratio above 0.0799 rejects 4.7% and keeps 96.0%, which is too little rejection to be
+    worth a knob.
+None of them earns a place in the pipeline.
+
+4.8 Track D (IRD, Baghdad) lost
+The IRD-Dataset (Zenodo 21370736, CC BY 4.0) dashcam subset, 1,006 images converted into 1,605
+patches grouped into 516 capture sequences by GPS, was appended to every fold's fitting set in the
+same 2,380-dim feature space. Result on the original-source folds:
+
+  config                 CV acc   CV F1   D00 rec   D10 rec   D20 rec   D40 rec   Czech   India   Japan
+  current data only      0.8133  0.8200    0.7967    0.8305    0.8240    0.8100  0.8571  0.8170  0.7983
+  current + IRD          0.8102  0.8178    0.8293    0.8487    0.7879    0.8019  0.8613  0.8138  0.7933
+  delta                 -0.0031 -0.0022   +0.0326   +0.0182   -0.0361   -0.0081 +0.0042 -0.0032 -0.0050
+
+The effect follows the class mix: IRD is 63% D00 (1,017 patches) and adds 350 D10, so those two
+recalls rise; it has only 64 D20 patches, so D20 recall falls 3.6 points, which is worth more than
+the gains. The same lesson as 4.2: extra data from a different capture style did not transfer. IRD
+was dropped and nothing in models/ or the frozen test was touched.
+
+4.9 Other rejected configurations, for completeness
+Dropping patches smaller than 32 px or with a bad aspect ratio cost 1.7 points (0.7574/0.7501).
+ExtraTrees 400 (0.7401), LDA to 3 dimensions (0.6848), PCA-150 then SVM (0.7781), RandomForest 300
+(0.7673) and plain LogisticRegression (0.7208) are all behind the leaders. Temperature scaling found
+T = 1.0, i.e. the model is already calibrated. Decision-threshold tuning was worth about +0.001.
+
+---------------------------------------------------------------------------------------------------
+5. TRACK B, THE CNN EXTENSION
+
+Track B is an extension, not the deliverable: the brief forbids a pretrained deep model as the
+solution, so the CNNs were run as an authorised experiment alongside Track A. They were trained on a
+free Colab T4 because the machine that built the rest of the project has no GPU. Code lives in
+notebooks/17 (training) and 19 (test evaluation), outputs in track_b/.
+
+5.1 Setup
+EfficientNet-B0 and ResNet-50, both timm backbones fine-tuned at 224 px with aspect-preserving
+padding, ImageNet normalisation, two-stage training with discriminative learning rates, AdamW with
+cosine schedule and warmup, label smoothing 0.1, early stopping on validation macro-F1, train-only
+augmentation, and a comparison of plain cross-entropy, class weights and focal loss.
+
+5.2 Validation numbers
+
+  EfficientNet-B0, context margin sweep (validation macro-F1):
+    margin 0.20  0.8285      margin 0.25  0.8192      margin 0.30  0.8197
+  EfficientNet-B0, loss comparison (validation macro-F1, margin 0.20):
+    plain CE     0.8285      weighted CE  0.8272      focal        0.8285
+  The final B0 run (margin 0.20, focal, cosine, long schedule):
+    validation accuracy 0.8448, macro-F1 0.8493 without TTA
+    validation accuracy 0.8514, macro-F1 0.8552 with flip TTA
+  ResNet-50: validation macro-F1 0.8287 standalone.
+  SVM RBF on B0 embeddings (C chosen on validation): validation accuracy 0.8494, macro-F1 0.8537 at
+  C=1 (C=10 and C=100 identical in accuracy).
+  For reference, a from-scratch KNN on the same CNN embeddings peaked at 0.8085 validation accuracy
+  at k=15, and K-Means on the embeddings put its best silhouette at K=4 (0.1246).
+
+5.3 The three test finalists
+
+  finalist                                     test acc   95% CI          test F1   95% CI
+  B0 + ResNet50 soft vote, flip TTA              0.8360   0.8188-0.8519     0.8435   0.8255-0.8603
+  SVM RBF on B0 embeddings                       0.8324   0.8144-0.8498     0.8399   0.8211-0.8562
+  EfficientNet-B0 alone, flip TTA                0.8177   0.8007-0.8342     0.8235   0.8050-0.8411
+
+McNemar against the Track A ensemble on the same 1,969 patches:
+
+  finalist                    only this correct   only Track A correct   p value
+  B0 + ResNet50 soft vote                   165                    139     0.1515
+  SVM on B0 embeddings                      148                    129     0.2794
+  EfficientNet-B0 alone                     156                    166     0.6161
+
+The plain reading: the best Track B result, 0.8360 accuracy and 0.8435 macro-F1, is the highest point
+estimate anywhere in the project, +0.0132 accuracy and +0.0127 macro-F1 over Track A, and it is not
+a statistically significant win. p = 0.1515, and the confidence intervals overlap Track A's heavily.
+At 1,969 test patches the two are not separable. The honest statement is "best observed point
+estimate, inside the noise", not "the CNN beats the classical pipeline". The B0+ResNet50 ensemble was
+never saved as a single artifact; it is a soft vote (0.7 x B0 + 0.3 x ResNet50, weight chosen on
+validation) over the two shipped checkpoints, reproducible from models_all/.
+
+---------------------------------------------------------------------------------------------------
+6. TRACK C, THE DETECTOR
+
+Track C answers a different question from Track A: where is the damage in a whole photograph or video
+frame, rather than which class is this already-cropped patch. It is Ultralytics YOLOv8n fine-tuned at
+640 px on the RDD2022 boxes, 60 epochs, batch 16, early stopping on validation mAP (patience 15), on
+the same grouped split, so no source image appears in two YOLO splits and the YOLO test images are
+exactly the source images of the frozen classification test split (asserted in code).
+
+6.1 Validation metrics (track_c/metrics/c1_validation.json)
+
+  overall      mAP50 0.4408      mAP50-95 0.1805
+  per class    mAP50              mAP50-95
+    D00        0.4289             0.1684
+    D10        0.3088             0.1113
+    D20        0.6058             0.2834
+    D40        0.4197             0.1588
+
+Speed measured on the T4: about 4.0 ms per image.
+
+The detector's test evaluation is switched off by default (RUN_TEST_EVAL = False in notebook 18), so
+there is no frozen-test mAP: the numbers above are validation numbers from the best checkpoint's own
+validation pass. Detection mAP is not comparable to classification accuracy and is reported in its
+own column.
+
+6.2 D20 is the detector's strongest class and the classifier's weakest
+This is the most interesting single finding in the project. Alligator cracking is the easiest class to
+localise (mAP50 0.6058, more than twice D10's 0.3088) and the hardest class to classify: D20 has the
+lowest recall of the four in the classifier (0.8391 on test, and it is the partner in the dominant
+confusion, 74 D00 patches predicted D20 and 66 D20 patches predicted D00). The explanation is scale.
+At 640 px in a full frame, an alligator patch is a large, dense, clearly bounded crack network, which
+is what a detector is good at. At 128 px in a crop, that same network fills the frame as a thick dark
+blob and looks like one wide longitudinal crack, which is exactly the D00/D20 swap. Localisation is
+solved for D20; naming it is not.
+
+---------------------------------------------------------------------------------------------------
+7. THE NO-DAMAGE GATE
+
+7.1 What it is
+A separate binary model, never mixed into the four-class numbers, that answers "is there damage in
+this window at all". It exists because the four-class models have no "none of these" class: shown
+clean asphalt, they still return D00, D10, D20 or D40 with high confidence.
+
+  - Background side: 3,508 windows sampled from 3,581 training source images, one per image, each
+    requiring zero IoU against every annotated box in that image, cut with the same recipe (margin 0,
+    128 + 64 px).
+  - Damage side: the 6,561 existing training patches.
+  - Same grouped folds, so an image never straddles the two sides.
+  - Model: HistGradientBoosting on the gate feature set, saved as models/gate.joblib (0.84 MB).
+  - Default threshold 0.75, exposed as a slider in the app rather than hidden.
+
+7.2 Numbers
+
+  CV accuracy 0.9167, macro-F1 0.9049.
+  No-damage class: precision 0.942, recall 0.811, F1 0.871.
+  Damage class:    precision 0.906, recall 0.973, F1 0.938.
+  Confusion: 2,844 clean windows correctly rejected, 664 wrongly passed; 6,386 damage windows kept,
+  175 wrongly rejected.
+  ROC AUC on the app's validation task: 0.9905.
+  Threshold curve (background rejected / damage kept): 0.05 -> 74.6% / 99.6%; 0.50 -> 93.3% / 95.8%;
+  0.75 -> 97.3% / 92.2%; 0.90 -> 98.9% / 84.9%.
+
+7.3 The weak side, and why the four-class models need it
+Background recall is the weakness: 664 of 3,508 clean windows (18.9%) would reach the classifier at
+the default threshold. In the app that is a knob, and its cost is visible on the same slider. Without
+the gate, every clean window in a sliding scan becomes a confident damage label, which is what the
+false-positive measurements in section 8 quantify.
+
+---------------------------------------------------------------------------------------------------
+8. THE WEB APP
+
+8.1 What it does
+A Streamlit app that runs entirely on the local machine, nothing uploaded. It imports
+src.features_v2.extract_features_v2 directly instead of re-implementing the feature recipe, so the
+2,380-dim vector is built exactly as the models were trained on. Every box it draws shows the class,
+the long name and the probability, and a panel headed "Read this before trusting a box" states that
+the models have never been validated outside RDD2022.
+
+8.2 The two modes
+
+  Mode 1, "Classify one patch (what the model was trained for)". Upload or pick a single crop that
+  already contains one damage instance; the selected classifier labels it. This is the task the
+  models were trained on, and the app says so.
+
+  Mode 2, "Detect damage in a photo" (the detector mode), with two backends:
+    - YOLO + classifier: used when Track C weights are present (track_c/runs/rdd_yolov8n/weights/
+      best.pt or models/yolo_best.pt). YOLO finds the boxes, the selected Track A classifier names
+      each crop. This backend has been tested for real: the weights resolve, ultralytics loads them,
+      and the four class names come back as 0:D00, 1:D10, 2:D20, 3:D40.
+    - Experimental sliding window: the fallback when no YOLO weights are on the machine. Windows at
+      the chosen sizes (default 192, 288, 384 px) with a chosen stride, the gate on every window, the
+      classifier on survivors, per-class NMS, then drawing.
+  The mode label on screen always says which backend is actually running, and the app never pretends
+  a backend is present when it is not. A sidebar picker chooses the classifier (the gate is
+  deliberately excluded from the four-class picker), an optional second model can be run on the same
+  image for a side-by-side comparison, and the measured milliseconds per window are shown.
+
+8.3 The measured false-positive comparison
+Same 30 validation images, detector confidence 0.25, classifier floor 0.5:
+
+  backend                              boxes   per image   touch (IoU>=0.1)   tight (IoU>=0.3)   false boxes   false/image
+  experimental sliding window            166        5.53               63                 27              56          1.87
+  YOLO + classifier                       52        1.73               43                 41               6          0.20
+  ceiling: ground-truth boxes + clf       58        1.93               58                 58               0          0.00
+
+The YOLO backend cuts false boxes by 9.4x, from 1.87 to 0.20 per image, and its boxes are almost all
+tight (41 of 43), at the cost of drawing fewer boxes than exist (52 against 58): it misses some
+damage rather than inventing it. The third row is not a detector, it is the annotated boxes standing
+in for one, and it shows what the naming stage does when localisation is perfect (51 of 58 named
+correctly, 0.879). That row is a naming ceiling and must not be quoted as an end-to-end result.
+
+A minimum-window-support rule does help precision (support 2 takes false boxes from 1.87 to 1.07 per
+image) but keeps only 10 of 27 real hits, so it is a control, not a default.
+
+8.4 Measured speeds
+Feature extraction dominates: roughly 25 to 35 ms per window on a laptop CPU. A 1024x768 photo at the
+default settings (about 40 to 60 windows) takes a couple of seconds; the recorded per-image totals in
+results/tables/23_endtoend_fp.csv are 1.55 to 1.98 s for 52 to 65 windows and 4.79 to 4.88 s for the
+two 149-window images. Model predict is not the bottleneck: about 10 ms per patch for the ensemble,
+4 ms for HGB, 0.11 ms for KNN. The detector runs at about 4.0 ms per image on a T4. The app measures
+and displays the real number for every run instead of quoting an estimate.
+
+8.5 How to run it
+
+  pip install -r requirements.txt -r app/requirements-app.txt
+  streamlit run app/streamlit_app.py
+
+Then open the URL Streamlit prints (usually http://localhost:8501). It needs models/manifest.json
+(the sidebar model list), the small Track A models (hgb, rf, lr, knn), models/gate.joblib and
+src/features_v2.py. models/ensemble.joblib (53.5 MB) and models/svm.joblib (52.1 MB) are over the
+50 MB rule and are not in the repo; without them the app says which model is missing and still works
+with the others. In the Drive handover they are in models_all/ as three-part byte-exact files.
+
+A UI-free smoke test is included in the app README (load a frame with OpenCV, call detect_frame, then
+draw). One honest caveat that is on screen: the classifier's probabilities are not calibrated, many
+crops come back at 0.98 to 1.00, so the number is a ranking rather than a real probability.
+
+---------------------------------------------------------------------------------------------------
+9. THE MODELS
+
+Ten models exist. This is the handover table from models_all/manifest.json (sizes in MB, sha256 for
+every file in models_all/sha256.txt).
+
+  1  ensemble_softvote_priors   ensemble.joblib            53.52 MB  4-class patch classification
+     frozen test 0.8228 accuracy / 0.8308 macro-F1 (the model the app uses)
+  2  svm_rbf                    svm.joblib                 52.11 MB  4-class patch classification
+     frozen test 0.8207 / 0.8292
+  3  hgb_flip_tta               hgb.joblib                  1.42 MB  4-class patch classification
+     frozen test 0.8182 / 0.8252
+  4  rf                         rf.joblib                   9.14 MB  4-class patch classification
+     CV only 0.7673 / 0.7766
+  5  knn                        knn.joblib                  3.41 MB  4-class patch classification
+     CV only 0.7537 / 0.7593
+  6  lr                         lr.joblib                   0.13 MB  4-class patch classification
+     CV only 0.7208 / 0.7276
+  7  gate                       gate.joblib                 0.84 MB  binary damage vs no damage
+     CV 0.9167 accuracy / 0.9049 macro-F1
+  8  b0_final_m20_focal         b0_final_m20_focal.pt      16.35 MB  4-class classification, CNN
+     validation 0.8514 / 0.8552; frozen test 0.8177 / 0.8235
+  9  resnet50_final             resnet50_final.pt          94.39 MB  4-class classification, 2nd CNN
+     validation F1 0.8287 alone; inside the Track B ensemble test 0.8360 / 0.8435
+ 10  yolov8n_rdd                yolo.pt                     6.51 MB  detection in a full frame
+     validation mAP50 0.4408, mAP50-95 0.1805
+
+Which one for what:
+  - One cropped patch, shipped model: ensemble.joblib (test 0.8228 / 0.8308), one line to load. The
+    SVM (0.8207) and HGB (0.8182) are within noise of it and serve as a second opinion.
+  - One cropped patch and willing to run two CNNs: the Track B soft vote (test 0.8360 / 0.8435), the
+    best point estimate in the project but not a significant win, and it needs both checkpoints.
+  - A whole photo or frame: yolo.pt for localisation. The four-class models classify patches and have
+    no "nothing here" class, so pointing them at a whole frame finds damage in empty road.
+  - "Is there damage in this window at all": gate.joblib, before the four-class model.
+  - rf, knn and lr are baselines only; none was ever a test finalist.
+
+How each loads (from models_all/README.md):
+
+  The classical models expect one 2,380-number vector per patch, built by the project's own code:
+
+    import sys, joblib, numpy as np
+    sys.path.insert(0, "RoadDamage_PR")
+    from src.features_v2 import extract_from_path_v2
+    x128 = extract_from_path_v2("patch.jpg", size=128, mode="squash")   # 1,910 dims
+    x64  = extract_from_path_v2("patch.jpg", size=64,  mode="squash")   #   470 dims
+    X = np.hstack([x128, x64])[None, :]                                  # 2,380 dims
+    model = joblib.load("models_all/ensemble.joblib")
+    label = model.predict(X)[0]        # 'D00' | 'D10' | 'D20' | 'D40'
+    proba = model.predict_proba(X)[0]  # same class order as model.classes_
+
+  knn.joblib pickles a class from src.models, so the repo must be on sys.path; the others load
+  standalone with joblib and scikit-learn. The gate takes a vector from its own feature set:
+    gate = joblib.load("models_all/gate.joblib"); is_damage = bool(gate.predict(X_gate)[0])
+
+  Track B, EfficientNet-B0:
+    model = timm.create_model("efficientnet_b0", pretrained=False, num_classes=4, drop_rate=0.2)
+    model.load_state_dict(torch.load("models_all/b0_final_m20_focal.pt", map_location="cpu"))
+    # transforms: Resize((224,224)), ToTensor, Normalize(ImageNet mean/std)
+    # flip TTA: average softmax of the image and its horizontal flip
+    # classes = ["D00","D10","D20","D40"]
+
+  Track C:
+    from ultralytics import YOLO
+    det = YOLO("models_all/yolo.pt")
+    results = det.predict("photo.jpg", conf=0.25)
+
+  To reproduce the Track B ensemble: crop at margin 0.20, 224 px, ImageNet-normalise; clean and
+  flipped forward pass through each model; average clean and flipped softmax per model; combine
+  0.7 x p_b0 + 0.3 x p_r50; argmax over ["D00","D10","D20","D40"].
+
+  Drive transfer caps at 25 MiB per file, so ensemble.joblib and svm.joblib are stored as three
+  byte-exact parts each. Reassemble with cat, then check sha256 against sha256.txt:
+  ensemble.joblib 92a43d603104cc59255fcc486c429466b168b52d1a1b8838871500cec0b4d46f,
+  svm.joblib 7ea233e4de17f4025a477c270915b62fd1ed66a8fc1961939dcebdd2919f54a1.
+
+---------------------------------------------------------------------------------------------------
+10. INTEGRITY: HOW THE NUMBERS WERE KEPT HONEST
+
+10.1 The frozen test split
+The split is grouped by source_image_id, so no road scene appears in two splits, and the overlap
+assertion runs in code. Train 6,561 / validation 1,514 / test 1,969 patches from 3,581 / 827 / 1,102
+distinct scenes. Every modelling decision, every margin, every weight, every threshold, was made on
+train-only grouped 3-fold CV or on validation. The test split was opened once, at the end, and only
+for named finalists. This is what makes the 0.8228 and 0.8360 numbers mean something: they are not
+the best of many looks at the same data.
+
+10.2 One evaluation per finalist
+Six finalists were scored on test, three from Track A and three from Track B, each exactly once.
+results/tables/test_evaluation_log.csv is the record, with timestamps:
+
+  2026-12-18T20:10:10  ensemble_softvote_priors  0.8228 / 0.8308  CI [0.8043,0.8401] [0.8126,0.8476]
+  2026-12-18T20:10:10  hgb_flip_tta              0.8182 / 0.8252  CI [0.7992,0.8355] [0.8074,0.8421]
+  2026-12-18T20:10:10  svm_rbf                   0.8207 / 0.8292  CI [0.8027,0.8386] [0.8114,0.8460]
+  2026-12-18T23:19:21  trackB_cnn_b0_tta         0.8177 / 0.8235  CI [0.8007,0.8342] [0.8050,0.8411]
+  2026-12-18T23:19:21  trackB_cnn_emb_svm        0.8324 / 0.8399  CI [0.8144,0.8498] [0.8211,0.8562]
+  2026-12-18T23:19:21  trackB_b0_r50_ensemble    0.8360 / 0.8435  CI [0.8188,0.8519] [0.8255,0.8603]
+
+Every row also records n_test = 1,969 and n_images = 1,102. Track B appended its own rows and never
+touched the Track A rows.
+
+10.3 The timestamped experiment log
+results/tables/improvement_log.csv holds every experiment with its configuration name, CV accuracy,
+CV macro-F1, CV weighted F1, fit seconds, a step tag, a note and a timestamp. 29 rows, each written
+by the experiment runner when the run finished, not typed afterwards. Negative results stay in it
+with their verdicts; nothing was deleted for looking bad.
+
+10.4 Every reported number came from code that ran
+The phase-2 report states it, and the folder supports it: artifacts/environment.json records the
+Python and library versions of the runs, every table in results/tables/ is a machine-written CSV, the
+figures are notebook outputs, and the narrative documents quote those tables. Where a number does not
+exist, the documents say so: for example rf, knn and lr have CV numbers but no test number because
+they were never test finalists, ResNet-50 has no standalone test number because it was only scored
+inside the ensemble, and the detector has no test mAP because its test cell ships switched off.
+
+10.5 Handover integrity
+models_all/ is an additive copy: nothing was re-trained or re-exported, the repo's own models/ folder
+is untouched, and every file carries a sha256 (yolo.pt's checksum is identical to the repo's
+best.pt, confirming it is a rename rather than a new export). resnet50_final.pt has no sha256 because
+it was copied server-side inside Drive and its bytes never passed through the build machine; the
+manifest says so.
+
+One small inconsistency worth knowing: track_d/README.md says two rows were appended to
+results/tables/improvement_log.csv under the trackD tag, but none of the six improvement_log.csv
+copies in the folder contains a trackD row. The Track D numbers above are taken from
+track_d/cv_table_trackD.csv, which does exist.
+
+---------------------------------------------------------------------------------------------------
+11. HONEST LIMITATIONS AND WHAT WOULD MOVE THE NUMBER
+
+11.1 The D00/D20 boundary is essentially the whole error budget
+The final model makes 349 errors on the 1,969 test patches. Breaking them down:
+  D00 predicted D20    74      D20 predicted D00    66      -> 140 errors, 40% of all errors
+  D40 predicted D20    47      D20 predicted D40    36      ->  83 errors, 24%
+  D00 predicted D40    42      D40 predicted D00    37      ->  79 errors, 23%
+  everything else      47 errors (D10 pairs: 20 with D40, 15 with D20, 12 with D00)
+D10 is essentially solved: recall 0.8904, and it is never confused with D00 or D20 in more than
+single digits. The classes that hurt are the visually adjacent pair: a longitudinal crack and an
+alligator crack are both thin dark structures on the same asphalt, and at 128 px the alligator
+network often looks like a single thick crack. The CNN at 224 px attacks exactly this and gained
+about 1.3 accuracy points, which at this test size is not significant.
+
+11.2 The three-class run shows where the difficulty sits
+Removing every D20 patch and retraining the same pipeline on three classes lifts CV accuracy to
+0.8868 (macro-F1 0.8862; D00 recall 0.910, D10 0.866, D40 0.866). That is an analysis, not a result:
+it is the same model with the hard class deleted, and the four-class number stays the headline. But
+it locates the ceiling precisely, and it says that any future gain has to come from D20.
+
+11.3 The error is not uniform across sources
+Test accuracy is 0.8835 on Czech (n=309), 0.8362 on India (n=635) and 0.7961 on Japan (n=1,025).
+Japan dominates the test set and drags the average down. The model is markedly better on European
+and Indian pavement than on Japanese.
+
+11.4 It has never been validated outside RDD2022
+Every image used anywhere in this project comes from RDD2022, and the three countries in the split
+are India, Japan and the Czech Republic. The model has never been validated on any other road
+surface. Its behaviour on Egyptian roads is genuinely unknown: not "probably fine", not "probably
+worse", unknown. Running it on Egyptian photos is a legitimate demo, but the output should be shown
+with the gate's confidence and the model's probability rather than as a bare label. Any Egyptian data
+used for training would have to go through the same protocol that rejected the four extra RDD2022
+countries and the Iraqi IRD set: train-only, scored on original-source folds, kept only if CV
+improves, with the source recorded per patch.
+
+11.5 What was ruled out as the cause of the gap
+Each with a measurement: more training data from other countries (4.2), better pairwise features
+(4.3), class reweighting (4.4), calibration (T = 1.0, already calibrated), model capacity (RF and LR
+are worse, HGB is best), stacking (4.5), threshold tuning (+0.001), and cheap pre-filters (4.7). The
+ceiling is the input representation at this resolution and this dataset size. What would plausibly
+move it: a fine-tuned CNN at higher resolution (Track B, +1.3 points, not significant here), a much
+larger D20-specific dataset from the same capture style, or a test set large enough to resolve a
+1-point difference (at 1,969 patches the McNemar test cannot separate 0.8228 from 0.8360).
+
+---------------------------------------------------------------------------------------------------
+12. WHAT IS NOT DONE YET
+
+12.1 The hardware rig has produced no verified photograph
+No JPEG from a real ESP32-CAM has been captured, verified and paired with a GPS fix. What exists is
+the design (section 1.4), an interactive 3D wiring page and a Wokwi simulation of the firmware
+(recorded at delivery on 12 December as
+https://files.instinct.com/0x4t60cf9iyk-road-damage-rig-esp32-cam-wiring and
+https://files.instinct.com/9ke2z84ofwvn-wokwi-simulation-of-the-road-damage; those links were not
+re-checked while writing this report). The simulation is a plain ESP32 with fake NMEA sentences and a
+stubbed camera and TOF sensor, because no free simulator has the ESP32-CAM, NEO-6M and TOF10120
+together. The parts themselves are not a blocker: they arrived on 15 December 2026 and are in hand.
+Still open: confirming the exact GPS board and antenna combination, fitting the stacking headers,
+resolving the buzzer versus flash-LED conflict on GPIO4, and the first real JPEG with a GPS fix from
+the board. The camera has not been shown to work on the real board, and no depth measurement protocol
+has been run.
+
+12.2 GitHub repository ownership and publishing
+Updated 22 December 2026 from Hassan's direct confirmation: the repository is
+grandtokenalgorithm/Pattern-Recognition, owned by grandtokenalgorithm. Hassan pushes from his
+separate collaborator account hassanmostafa7sn, which has write access. His confirmed commit
+author identity is Hassan Mostafa, using his confirmed GitHub-associated email. The earlier report's check was
+against the wrong owner path and does not establish the current state of the actual repository.
+Notebook 12 in the Drive project copy now uses the plain owner URL, a Colab-Secrets-only token flow,
+a permissions.push preflight, and post-push verification. No push was performed.
+
+12.3 The Egyptian dataset question is parked
+No open, provenance-verified Egyptian pavement dataset was found. The candidate survey
+(results/tables/18_alternative_sources_report.md) checked RDD2022 itself, a Roboflow community set
+(CC BY 4.0, alligator and pothole classes, but uncertain provenance and possible overlap with RDD2022),
+GAPs (German, request form, not scriptable), DeepCrack (cracks only, non-commercial), Crack500/CFD/
+AigleRN (crack only, non-scriptable links, no licence) and Kaggle mirrors (credentials, murky terms).
+Nothing was downloaded. The recommendation on record is not to chase extra data until the modelling
+work is exhausted, and the two data-addition experiments (4.2, 4.8) support that.
+
+12.4 Other loose ends
+  - The detector's test evaluation is switched off (RUN_TEST_EVAL = False), so Track C has validation
+    mAP only and has never been measured as a full end-to-end pipeline.
+  - No Track B ensemble artifact is shipped; the 0.8360 result is reproducible only from the two
+    checkpoints and the recipe in section 9.
+  - resnet50_final.pt has no recorded sha256.
+  - Notebook numbering has a gap at 14 and 15. The README now says which notebook covers those
+    steps, and the duplicate files that used to sit beside the canonical ones were archived into
+    _archive/ on 19 December (section 2.1).
+  - Severity estimation (notebook 11) is a heuristic, not a validated severity scale, and is not part
+    of any headline number.
+
+---------------------------------------------------------------------------------------------------
+13. WHERE THIS REPORT'S NUMBERS CAME FROM
+
+Read in full or in part from the RoadDamage_PR Drive folder on 19 December 2026:
+  - results/tables/REPORT_phase2.md (the canonical copy, the one with section 8.1 on domain transfer;
+    the copy without it is in _archive/)
+  - results/tables/improvement_log.csv (the 29-row copy), test_evaluation_log.csv,
+    20_test_finalists.csv, 20_confusion_ensemble_softvote_priors.csv and its normalised twin,
+    20_test_per_source.csv, 20_top_confusions.csv, 21_gate_cv.csv, 21_gate_confusion.csv,
+    23_endtoend_fp.csv, 23_prefilter_stats.csv, 23_classifier_floor_curve.csv,
+    23_gate_threshold_curve.csv, 24_hybrid_oracle_val.csv, 25_backend_comparison_val.csv,
+    16_data_addition_*.csv and .md, 17_specialist_*.csv and .md, 18_alternative_sources_report.md,
+    19a_*_cv_table.csv, 19b_stacking_cv_table.csv, 19c_knn_from_scratch.csv,
+    19d_kmeans_best_space.csv, 02_split_*.csv, 01_cleaning_log.csv, 03_*, 04_*, 05_*, 06_*, 07_*,
+    08_*, 09_*, 11_severity_by_patch.csv, 13_accuracy_by_*.csv, manifest.json (now models/manifest.json)
+  - track_b/metrics/ (b1_summary.json, b4_summary.json, b4_finalists.csv, b4_mcnemar_vs_trackA.csv,
+    the b0_* and resnet50_final.json runs, the 22_* sweeps and the per-class/confusion tables)
+  - track_c/metrics/c1_validation.json, track_c/runs/rdd_yolov8n/results.csv and args.yaml,
+    track_c/dataset/data.yaml and the three split lists
+  - track_d/README.md, cv_table_trackD.csv, metadata_trackD.csv
+  - models_all/README.md, manifest.json, sha256.txt
+  - README.md (both root copies), REQUIREMENTS_CHECKLIST.md, DATASET_LICENSE.md, requirements.txt,
+    the app README and streamlit_app.py
+  - notebooks 00 to 19 (markdown cells of 12 and 18 in full, the rest by name and structure)
+
+Not recorded anywhere in the folder, and therefore stated as unknown above: any test number for rf,
+knn, lr or gate; a standalone test number for ResNet-50; a test mAP for the detector; a sha256 for
+resnet50_final.pt; and the trackD rows the track_d README says were appended to the improvement log.
+
+END OF REPORT

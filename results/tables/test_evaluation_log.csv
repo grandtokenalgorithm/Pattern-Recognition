@@ -1,0 +1,7 @@
+timestamp,finalist,test_accuracy,test_f1_macro,acc_ci,f1_ci,n_test,n_images,notes
+2026-12-18T20:10:10,ensemble_softvote_priors,0.8228,0.8308,"[0.8043,0.8401]","[0.8126,0.8476]",1969,1102,single evaluation on the frozen test split
+2026-12-18T20:10:10,hgb_flip_tta,0.8182,0.8252,"[0.7992,0.8355]","[0.8074,0.8421]",1969,1102,single evaluation on the frozen test split
+2026-12-18T20:10:10,svm_rbf,0.8207,0.8292,"[0.8027,0.8386]","[0.8114,0.846]",1969,1102,single evaluation on the frozen test split
+2026-12-18T23:19:21,trackB_cnn_b0_tta,0.8177,0.8235,"[0.8007,0.8342]","[0.8050,0.8411]",1969,1102,"Track B (extension): EfficientNet-B0 224px margin0.20 focal, flip TTA"
+2026-12-18T23:19:21,trackB_cnn_emb_svm,0.8324,0.8399,"[0.8144,0.8498]","[0.8211,0.8562]",1969,1102,"Track B (extension): SVM RBF C=1 on B0 embeddings, C chosen on validation"
+2026-12-18T23:19:21,trackB_b0_r50_ensemble,0.836,0.8435,"[0.8188,0.8519]","[0.8255,0.8603]",1969,1102,"Track B (extension): 0.7*B0 + 0.3*ResNet50 soft vote, flip TTA, w chosen on validation"

@@ -1,0 +1,25 @@
+model,class,class_name,precision,recall,f1,support
+KNN (from scratch),D00,Longitudinal crack (D00),0.6148,0.8242,0.7042,637
+KNN (from scratch),D10,Transverse crack (D10),0.5988,0.9406,0.7318,219
+KNN (from scratch),D20,Alligator crack (D20),0.7313,0.6391,0.6821,690
+KNN (from scratch),D40,Pothole (D40),0.75,0.2979,0.4264,423
+"SVM (RBF, tuned)",D00,Longitudinal crack (D00),0.7577,0.7755,0.7665,637
+"SVM (RBF, tuned)",D10,Transverse crack (D10),0.8603,0.8995,0.8795,219
+"SVM (RBF, tuned)",D20,Alligator crack (D20),0.7907,0.7884,0.7896,690
+"SVM (RBF, tuned)",D40,Pothole (D40),0.7475,0.7069,0.7266,423
+Random Forest,D00,Longitudinal crack (D00),0.7385,0.7049,0.7213,637
+Random Forest,D10,Transverse crack (D10),0.8713,0.8037,0.8361,219
+Random Forest,D20,Alligator crack (D20),0.7323,0.8087,0.7686,690
+Random Forest,D40,Pothole (D40),0.6952,0.6525,0.6732,423
+Logistic Regression,D00,Longitudinal crack (D00),0.688,0.675,0.6815,637
+Logistic Regression,D10,Transverse crack (D10),0.6957,0.8037,0.7458,219
+Logistic Regression,D20,Alligator crack (D20),0.6944,0.7014,0.6979,690
+Logistic Regression,D40,Pothole (D40),0.6574,0.6123,0.634,423
+Decision Tree,D00,Longitudinal crack (D00),0.626,0.6044,0.615,637
+Decision Tree,D10,Transverse crack (D10),0.6473,0.6119,0.6291,219
+Decision Tree,D20,Alligator crack (D20),0.6416,0.6667,0.6539,690
+Decision Tree,D40,Pothole (D40),0.5512,0.5603,0.5557,423
+Gaussian Naive Bayes,D00,Longitudinal crack (D00),0.639,0.7143,0.6746,637
+Gaussian Naive Bayes,D10,Transverse crack (D10),0.5811,0.8995,0.7061,219
+Gaussian Naive Bayes,D20,Alligator crack (D20),0.7552,0.5812,0.6568,690
+Gaussian Naive Bayes,D40,Pothole (D40),0.5659,0.5177,0.5407,423

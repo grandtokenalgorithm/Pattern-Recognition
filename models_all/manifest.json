@@ -1,0 +1,211 @@
+{
+  "project": "RoadDamage_PR: road damage classification on RDD2022",
+  "created": "2026-12-19",
+  "corrected": "2026-12-19: Track B test evaluation has been run, so Track B entries now carry test numbers. The earlier version described the classical ensemble as the best model in the project and Track B as validation-only; both were wrong and are fixed.",
+  "note": "Complete collection of every model this project produced. The repo's own models/ folder and its manifest.json are unchanged; this folder is an additive copy for handover.",
+  "classes": [
+    "D00 longitudinal crack",
+    "D10 transverse crack",
+    "D20 alligator crack",
+    "D40 pothole"
+  ],
+  "feature_space": {
+    "recipe": "margin-0 crop, resized to 128 px and 64 px, extract_from_path_v2(mode='squash') at both, concatenated",
+    "dimension": 2380,
+    "module": "src.features_v2",
+    "applies_to": [
+      "ensemble_softvote_priors",
+      "svm_rbf",
+      "hgb_flip_tta",
+      "rf",
+      "knn",
+      "lr"
+    ]
+  },
+  "standings": {
+    "best_packaged_classical": {
+      "model": "ensemble_softvote_priors",
+      "test_accuracy": 0.8228,
+      "test_macro_f1": 0.8308
+    },
+    "best_observed_test_point_estimate": {
+      "model": "trackB_b0_r50_ensemble",
+      "test_accuracy": 0.836,
+      "test_macro_f1": 0.8435,
+      "acc_ci": [
+        0.8188,
+        0.8519
+      ],
+      "f1_ci": [
+        0.8255,
+        0.8603
+      ],
+      "delta_vs_trackA": {
+        "accuracy": 0.0132,
+        "macro_f1": 0.0127
+      },
+      "mcnemar_vs_trackA": {
+        "only_this_correct": 165,
+        "only_reference_correct": 139,
+        "p_value": 0.1515
+      },
+      "note": "Highest test point estimate in the project. NOT a statistically significant win over Track A at 1,969 patches; report it as the best observed point estimate, not as beating Track A."
+    },
+    "detector": {
+      "model": "yolov8n_rdd",
+      "mAP50": 0.4408,
+      "mAP50_95": 0.1805,
+      "note": "Detection metrics, not comparable to classification accuracy. Not measured as a full end-to-end pipeline; the ground-truth-box row of the backend comparison is a ceiling, not a result."
+    }
+  },
+  "trackB_ensemble_recipe": {
+    "shipped_artifact": false,
+    "note": "No ensemble checkpoint exists or is shipped. It is a soft vote over two models that are both in this folder.",
+    "steps": [
+      "crop at context margin 0.20, resize 224 px, ImageNet-normalise",
+      "clean and horizontally flipped forward pass through each model",
+      "average clean and flipped softmax per model (flip TTA) giving p_b0 and p_r50",
+      "combine 0.7 * p_b0 + 0.3 * p_r50 (weight chosen on validation, not test)",
+      "argmax over ['D00','D10','D20','D40']"
+    ],
+    "expected_test": {
+      "accuracy": 0.836,
+      "macro_f1": 0.8435
+    }
+  },
+  "transfer_note": "Drive uploads and downloads in this environment are capped at 25 MiB per file, so svm.joblib (52.1 MB) and ensemble.joblib (53.5 MB) are shipped as three byte-exact parts each. Reassemble with: cat ensemble.joblib.part-* > ensemble.joblib, then check sha256 against the value in this manifest.",
+  "models": [
+    {
+      "name": "ensemble_softvote_priors",
+      "file": "ensemble.joblib",
+      "size_mb": 53.52,
+      "sha256": "92a43d603104cc59255fcc486c429466b168b52d1a1b8838871500cec0b4d46f",
+      "packaged_as": [
+        "ensemble.joblib.part-00",
+        "ensemble.joblib.part-01",
+        "ensemble.joblib.part-02"
+      ],
+      "task": "patch classification, 4 classes (D00, D10, D20, D40)",
+      "what_it_is": "soft vote 0.7 * HistGradientBoosting + 0.3 * SVM-RBF with per-class priors [1.05, 1.20, 1.00, 1.00]",
+      "metric": "frozen test: accuracy 0.8228, macro-F1 0.8308 (n=1969, 1102 source images, 95% bootstrap CI acc [0.8043, 0.8401])",
+      "status": "best packaged classical pipeline",
+      "inference_speed": "about 10 ms/patch for predict on 1 CPU core with features precomputed; feature extraction is the expensive part (about 33 ms/patch)",
+      "caveat": "Best packaged classical pipeline and the model the app uses. Needs the 2,380-dim feature vector from src.features_v2 (margin-0 crop, 128 px + 64 px, mode='squash'). Trained on RDD2022 (Japan, India, Czech) only. It is not the highest test number in the project any more: the Track B ensemble reached 0.8360 / 0.8435, though not significantly (McNemar p = 0.1515)."
+    },
+    {
+      "name": "svm_rbf",
+      "file": "svm.joblib",
+      "size_mb": 52.11,
+      "sha256": "7ea233e4de17f4025a477c270915b62fd1ed66a8fc1961939dcebdd2919f54a1",
+      "packaged_as": [
+        "svm.joblib.part-00",
+        "svm.joblib.part-01",
+        "svm.joblib.part-02"
+      ],
+      "task": "patch classification, 4 classes",
+      "what_it_is": "StandardScaler + SVC(kernel='rbf', C=10, probability=True) on the same 2,380-dim features",
+      "metric": "frozen test: accuracy 0.8207, macro-F1 0.8292 (CI acc [0.8027, 0.8386])",
+      "status": "Track A second finalist",
+      "inference_speed": "not measured separately",
+      "caveat": "Costs about 0.002 accuracy vs the classical ensemble and was statistically indistinguishable from it (McNemar p = 0.79)."
+    },
+    {
+      "name": "hgb_flip_tta",
+      "file": "hgb.joblib",
+      "size_mb": 1.42,
+      "sha256": "99406d76430b2c7ea034abd9a520a9fe9f7e7b5ef4066c1a351f4ed8e8c248e3",
+      "task": "patch classification, 4 classes",
+      "what_it_is": "HistGradientBoostingClassifier (120 iters, lr 0.12, 31 leaves) on the same features, evaluated with horizontal-flip TTA",
+      "metric": "frozen test: accuracy 0.8182, macro-F1 0.8252 (CI acc [0.7992, 0.8355])",
+      "status": "Track A third finalist",
+      "inference_speed": "about 4 ms/patch predict, 1 CPU core (cheapest of the three finalists)",
+      "caveat": "The TTA number needs flipped-feature extraction too; the model alone on clean features is slightly lower."
+    },
+    {
+      "name": "rf",
+      "file": "rf.joblib",
+      "size_mb": 9.14,
+      "sha256": "00b04913c8e6ba63957d5840e53bbbeab15976767b755f98e898b1e09c84416d",
+      "task": "patch classification, 4 classes",
+      "what_it_is": "RandomForest on the same features",
+      "metric": "grouped-CV OOF: accuracy 0.7673, macro-F1 0.7766 (train split only)",
+      "status": "baseline, never a test finalist",
+      "inference_speed": "not measured",
+      "caveat": "Clearly behind the three finalists in CV, so it was never scored on test. No test number exists for it."
+    },
+    {
+      "name": "knn",
+      "file": "knn.joblib",
+      "size_mb": 3.41,
+      "sha256": "78047d8a2d4dab8eb4b5ef0ca044796dbd50690efb851840caf57cd8bf67783e",
+      "task": "patch classification, 4 classes",
+      "what_it_is": "KNNScratch (the project's own from-scratch k-NN, k=15, distance weights) inside a pipeline",
+      "metric": "grouped-CV OOF: accuracy 0.7537, macro-F1 0.7593; sklearn reference 0.7485 / 0.7532",
+      "status": "baseline, never a test finalist",
+      "inference_speed": "not measured",
+      "caveat": "Contains a class from src.models, so the repo has to be on sys.path to unpickle it. No test number exists for it."
+    },
+    {
+      "name": "lr",
+      "file": "lr.joblib",
+      "size_mb": 0.13,
+      "sha256": "e1c46f9cc2ca3716126100027a7bc5cbffe6a3e0b67887ace012af48214c31db",
+      "task": "patch classification, 4 classes",
+      "what_it_is": "Logistic regression baseline on the same features",
+      "metric": "grouped-CV OOF: accuracy 0.7208, macro-F1 0.7276",
+      "status": "baseline, never a test finalist",
+      "inference_speed": "not measured",
+      "caveat": "Baseline only. No test number exists for it."
+    },
+    {
+      "name": "gate",
+      "file": "gate.joblib",
+      "size_mb": 0.84,
+      "sha256": "2042b0d2eec2e3af01642e78f99061f3b46cd8d06d973c85871b2cd3405f0b1e",
+      "task": "binary gate: does this window contain road damage at all?",
+      "what_it_is": "HistGradientBoosting on the gate feature set, threshold 0.75 by default",
+      "metric": "grouped CV over 3,508 background windows taken from 3,581 images: accuracy 0.9167, macro-F1 0.9049",
+      "status": "shipped, used by the app before the 4-class model",
+      "inference_speed": "not measured separately",
+      "caveat": "The 4-class model has no 'none of these' class, so this gate is what keeps clean road out of the classifier. Its numbers are from background windows, not from the damage classes, so they are not comparable to the classifier's accuracy."
+    },
+    {
+      "name": "b0_final_m20_focal",
+      "file": "b0_final_m20_focal.pt",
+      "size_mb": 16.35,
+      "sha256": "196c8d6028b13e93970355c7d45800274e7a684abde496473387049462235687",
+      "task": "patch classification, 4 classes (Track B, fine-tuned CNN)",
+      "what_it_is": "timm efficientnet_b0, 224 px, margin-0.20 crop, focal loss, ImageNet normalisation",
+      "metric": "validation: accuracy 0.8514, macro-F1 0.8552 with flip TTA; frozen test: accuracy 0.8177, macro-F1 0.8235 (CI acc [0.8007, 0.8342]); McNemar vs Track A ensemble p = 0.6161",
+      "status": "Track B finalist, on its own below Track A",
+      "inference_speed": "about 37 ms/patch on 1 CPU core (no GPU); about 1-2 ms/patch on a T4",
+      "caveat": "On its own it does not beat the classical ensemble on test (0.8177 vs 0.8228). It is one half of the Track B ensemble that does reach 0.8360. Needs timm and torch."
+    },
+    {
+      "name": "resnet50_final",
+      "file": "resnet50_final.pt",
+      "size_mb": 94.39,
+      "sha256": null,
+      "task": "patch classification, 4 classes (Track B second backbone)",
+      "what_it_is": "timm resnet50, 224 px, margin 0.20, focal loss",
+      "metric": "validation macro-F1 0.8287 standalone; inside the 0.7 B0 + 0.3 ResNet50 soft vote: frozen test accuracy 0.8360, macro-F1 0.8435 (CI acc [0.8188, 0.8519]), McNemar vs Track A p = 0.1515",
+      "status": "Track B finalist, part of the best observed test point estimate",
+      "inference_speed": "not measured",
+      "caveat": "No standalone test number: it was only scored on test as part of the two-backbone ensemble. That ensemble's 0.8360 / 0.8435 is the highest test point estimate in the project but is NOT a statistically significant win over Track A (p = 0.1515), and no ensemble artifact is shipped; reproduce it from the two checkpoints as the README describes. sha256 not recorded: the file was copied server-side inside Drive and its bytes never passed through the sandbox."
+    },
+    {
+      "name": "yolov8n_rdd",
+      "file": "yolo.pt",
+      "size_mb": 6.51,
+      "sha256": "23826eaeb1f1937a9a5603f7d2f3c381915c854445355290aba53adb517ec1e9",
+      "task": "object detection: find and classify damage boxes in a full photo or video frame (Track C)",
+      "what_it_is": "Ultralytics YOLOv8n fine-tuned at 640 px on the RDD2022 boxes",
+      "metric": "validation: mAP50 0.4408, mAP50-95 0.1805; per class mAP50 D00 0.4289, D10 0.3088, D20 0.6058, D40 0.4197",
+      "status": "shipped detector, separate task from classification",
+      "inference_speed": "4.0 ms/image on a Tesla T4 (his Colab run)",
+      "caveat": "mAP is a detection metric and is not comparable to classification accuracy. The detector has not been measured as part of a full end-to-end pipeline: the best-looking row of the 30-image backend comparison used ground-truth boxes standing in for the detector (a naming ceiling), not real detections. At confidence 0.25 with the classical classifier behind it, the detector produced 0.20 boxes per image on 30 clean validation images against 1.87 for the sliding-window fallback.",
+      "filename_note": "The handoff file is named yolo.pt. In the repo the same checkpoint is at track_c/runs/rdd_yolov8n/weights/best.pt (Ultralytics' default name); this is a rename, not a re-export, and the sha256 is unchanged."
+    }
+  ],
+  "files_checksums": "sha256.txt"
+}

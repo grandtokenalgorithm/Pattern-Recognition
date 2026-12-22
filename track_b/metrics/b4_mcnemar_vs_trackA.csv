@@ -1,0 +1,4 @@
+finalist,compared_with,only_this_correct,only_reference_correct,p_value
+trackB_cnn_b0_tta,trackA_ensemble,156,166,0.6161
+trackB_cnn_emb_svm,trackA_ensemble,148,129,0.2794
+trackB_b0_r50_ensemble,trackA_ensemble,165,139,0.1515

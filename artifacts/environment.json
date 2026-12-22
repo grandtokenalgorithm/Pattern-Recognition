@@ -1,0 +1,46 @@
+{
+  "project_root": "/downloads/build/proj",
+  "data_dir": "/downloads/build/data",
+  "python": "3.10.12",
+  "platform": "Linux-7.3.4-x86_64-with-glibc2.35",
+  "packages": {
+    "numpy": "2.2.6",
+    "pandas": "2.3.3",
+    "scikit-learn": "1.7.2",
+    "scikit-image": "0.25.2",
+    "opencv-python": "5.1.0",
+    "matplotlib": "3.10.9",
+    "seaborn": "0.13.2",
+    "imbalanced-learn": "0.14.2",
+    "joblib": "1.6.0"
+  },
+  "countries": [
+    "Czech",
+    "India",
+    "Japan"
+  ],
+  "max_images_per_country": 4000,
+  "random_state": 42,
+  "dataset_counts": [
+    {
+      "country": "Czech",
+      "images": 2829,
+      "annotations": 2829
+    },
+    {
+      "country": "India",
+      "images": 7706,
+      "annotations": 7706
+    },
+    {
+      "country": "Japan",
+      "images": 10506,
+      "annotations": 10506
+    },
+    {
+      "country": "TOTAL",
+      "images": 21041,
+      "annotations": 21041
+    }
+  ]
+}

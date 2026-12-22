@@ -1,0 +1,8 @@
+config,cv_accuracy,cv_f1_macro,cv_f1_weighted,fit_seconds,step,notes,timestamp
+v1_features_svm_rbf_C10,0.7744,0.7816,0.7747,91.5,0-baseline,"phase-1 features (1839 dims) + SVM RBF C=10, grouped 3-fold CV on train",2026-12-18T17:36:48
+v1_filtered_svm_rbf_C10,0.7574,0.7501,0.7566,70.9,1-error-analysis,"drop boxes <32 px or aspect outside [0.25, 4] from training",2026-12-18T17:38:02
+v2_features_svm_rbf_C10,0.7795,0.7854,0.7796,80.5,2-3-features,"phase-2 features (1910 dims: +multi-LBP, Gabor, full GLCM, gradhist, line stats, Hu, multi-edge, colour), squash 128",2026-12-18T17:43:56
+v2_hgb_120,0.793,0.7967,0.7932,42.5,7-model-family,HistGradientBoosting 120 iters on v2 features,2026-12-18T17:50:33
+v2_extratrees_400,0.7401,0.7458,0.7399,33.0,7-model-family,ExtraTrees 400 on v2 features,2026-12-18T17:51:13
+v2_lda3_svm,0.6848,0.6932,0.6843,8.1,5-reduction,LDA to 3 dims then SVM RBF on v2 features,2026-12-18T17:51:25
+v2_pca150_svm,0.7781,0.7837,0.7782,8.3,5-reduction,PCA 150 then SVM RBF on v2 features,2026-12-18T17:51:36

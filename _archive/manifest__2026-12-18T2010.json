@@ -1,0 +1,72 @@
+{
+  "feature_set": "margin-0 crops, v2 descriptor stack at 128 px + 64 px (2380 dims)",
+  "cv_protocol": "grouped 3-fold by source_image_id, training split only",
+  "models": [
+    {
+      "name": "ensemble",
+      "file": "models/ensemble.joblib",
+      "size_mb": 53.52,
+      "cv_accuracy": 0.816,
+      "cv_f1_macro": 0.8231,
+      "inference_ms_per_patch": 10.07,
+      "hosted_externally": true,
+      "committed_to_git": false,
+      "test_metrics": null
+    },
+    {
+      "name": "hgb",
+      "file": "models/hgb.joblib",
+      "size_mb": 1.42,
+      "cv_accuracy": 0.8133,
+      "cv_f1_macro": 0.82,
+      "inference_ms_per_patch": 0.19,
+      "hosted_externally": false,
+      "committed_to_git": true,
+      "test_metrics": null
+    },
+    {
+      "name": "knn",
+      "file": "models/knn.joblib",
+      "size_mb": 3.41,
+      "cv_accuracy": 0.7537,
+      "cv_f1_macro": 0.7593,
+      "inference_ms_per_patch": 0.11,
+      "hosted_externally": false,
+      "committed_to_git": true,
+      "test_metrics": null
+    },
+    {
+      "name": "lr",
+      "file": "models/lr.joblib",
+      "size_mb": 0.13,
+      "cv_accuracy": 0.7208,
+      "cv_f1_macro": 0.7276,
+      "inference_ms_per_patch": 0.02,
+      "hosted_externally": false,
+      "committed_to_git": true,
+      "test_metrics": null
+    },
+    {
+      "name": "rf",
+      "file": "models/rf.joblib",
+      "size_mb": 9.14,
+      "cv_accuracy": 0.7673,
+      "cv_f1_macro": 0.7766,
+      "inference_ms_per_patch": 0.61,
+      "hosted_externally": false,
+      "committed_to_git": true,
+      "test_metrics": null
+    },
+    {
+      "name": "svm",
+      "file": "models/svm.joblib",
+      "size_mb": 52.11,
+      "cv_accuracy": 0.8002,
+      "cv_f1_macro": 0.8067,
+      "inference_ms_per_patch": 9.96,
+      "hosted_externally": true,
+      "committed_to_git": false,
+      "test_metrics": null
+    }
+  ]
+}
