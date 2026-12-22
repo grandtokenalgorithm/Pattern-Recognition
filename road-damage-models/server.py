@@ -26,7 +26,7 @@ from typing import Dict, List, Optional
 import cv2
 import numpy as np
 from flask import Flask, jsonify, request
-from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -43,7 +43,32 @@ ALLOWED_ORIGINS = os.environ.get(
 ).split(",")
 
 app = Flask(__name__)
-CORS(app, resources={r"/*": {"origins": ALLOWED_ORIGINS}}, supports_credentials=False)
+
+
+@app.after_request
+def _cors(resp):
+    """CORS by hand: no flask_cors on the host, and only the Pages site may call us."""
+    origin = request.headers.get("Origin", "")
+    if origin in ALLOWED_ORIGINS:
+        resp.headers["Access-Control-Allow-Origin"] = origin
+        resp.headers["Vary"] = "Origin"
+    resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    resp.headers["Access-Control-Max-Age"] = "86400"
+    return resp
+
+
+@app.route("/predict", methods=["OPTIONS"])
+def _predict_preflight():
+    return ("", 204)
+
+
+@app.errorhandler(Exception)
+def _json_error(exc):
+    """Always answer JSON, so the page can show a real reason instead of a network error."""
+    if isinstance(exc, HTTPException):
+        return jsonify({"error": exc.description, "status": exc.code}), exc.code
+    return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
 
 _cache: Dict[str, object] = {}
 
