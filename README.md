@@ -1,7 +1,5 @@
 # Smart Road Damage Detection — Pattern Recognition
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/grandtokenalgorithm/Pattern-Recognition/blob/main/notebooks/00_setup_and_data_download.ipynb)
-
 Handcrafted-feature pipeline that classifies a road-surface patch into one of four damage
 types, with the two required algorithms (**KNN** and **K-Means**) implemented from scratch
 in NumPy and validated against scikit-learn.
